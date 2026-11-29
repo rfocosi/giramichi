@@ -1,6 +1,30 @@
 import { test, expect } from '@playwright/test';
 
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3001';
+
 test.describe('Giramichi Dashboard E2E Tests', () => {
+  test.beforeAll(async ({ request }) => {
+    const boardRes = await request.get(`${API_BASE_URL}/api/board?session_id=all`);
+    expect(boardRes.status()).toBe(200);
+    const boardBody = await boardRes.json();
+
+    if (!Array.isArray(boardBody.tasks) || boardBody.tasks.length === 0) {
+      const seedRes = await request.post(`${API_BASE_URL}/api/mcp-direct`, {
+        data: {
+          name: 'giramichi_create_task',
+          args: {
+            title: 'E2E Seeded Dashboard Task',
+            description: 'Seeded automatically when running E2E suite on a clean database.',
+            priority: 'high',
+            tags: ['e2e', 'dashboard'],
+            session_id: 'sess-default',
+          },
+        },
+      });
+      expect(seedRes.status()).toBe(200);
+    }
+  });
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
