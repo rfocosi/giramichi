@@ -210,9 +210,27 @@ export interface ModelMetricsSummary {
   costUsd: number;
 }
 
+export type SessionStatus = 'active' | 'completed' | 'idle';
+
+export interface SessionReportSummary {
+  sessionId: string;
+  name: string;
+  agentId?: string;
+  status: SessionStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number;
+  totalTasks: number;
+  completedTasks: number;
+}
+
 export interface ReportsData {
   timeframe: string;
   generatedAt: string;
+  sessionStatus: SessionStatus;
+  sessionStartedAt: string | null;
+  sessionCompletedAt: string | null;
+  sessions: SessionReportSummary[];
   summary: {
     totalTasks: number;
     completedTasks: number;
@@ -248,6 +266,60 @@ export interface ReportsData {
     costUsd: number;
   }>;
   tasks: TaskMetrics[];
+}
+
+function isTaskCompleted(statusId: string): boolean {
+  return statusId === 'done' || statusId === 'completed';
+}
+
+interface SessionTiming {
+  status: SessionStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number;
+  totalTasks: number;
+  completedTasks: number;
+}
+
+function computeSessionTiming(sessionTasks: Task[], nowMs: number): SessionTiming {
+  if (sessionTasks.length === 0) {
+    return {
+      status: 'idle',
+      startedAt: null,
+      completedAt: null,
+      durationMs: 0,
+      totalTasks: 0,
+      completedTasks: 0,
+    };
+  }
+
+  let earliestCreatedMs = Infinity;
+  let latestUpdatedMs = 0;
+  let completedTasks = 0;
+
+  for (const t of sessionTasks) {
+    const cTime = new Date(t.created_at).getTime();
+    const uTime = new Date(t.updated_at).getTime();
+    if (cTime < earliestCreatedMs) earliestCreatedMs = cTime;
+    if (uTime > latestUpdatedMs) latestUpdatedMs = uTime;
+    if (isTaskCompleted(t.status_id)) completedTasks++;
+  }
+
+  const allCompleted = completedTasks === sessionTasks.length;
+  const status: SessionStatus = allCompleted ? 'completed' : 'active';
+  const startedAt = new Date(earliestCreatedMs).toISOString();
+  const completedAt = allCompleted ? new Date(latestUpdatedMs).toISOString() : null;
+  const endMs = allCompleted ? latestUpdatedMs : Math.max(nowMs, latestUpdatedMs);
+  const durationMs = Math.max(0, endMs - earliestCreatedMs);
+
+  return {
+    status,
+    startedAt,
+    completedAt,
+    durationMs,
+    totalTasks: sessionTasks.length,
+    completedTasks,
+  };
 }
 
 export function generateReportsData(
@@ -466,54 +538,82 @@ export function generateReportsData(
   const avgCycleTimeMinutes = Number((avgCycleTimeMs / (1000 * 60)).toFixed(1));
   const avgLeadTimeMinutes = Number((avgLeadTimeMs / (1000 * 60)).toFixed(1));
 
-  // Total Session Time (minutes)
-  let totalSessionDurationMs = 0;
-  if (filterSessionId && filterSessionId !== 'all') {
-    const singleSession = sessionMap.get(filterSessionId);
-    if (singleSession) {
-      const sStart = new Date(singleSession.created_at).getTime();
-      let sEnd = (singleSession.status === 'completed' || singleSession.status === 'archived')
-        ? new Date(singleSession.updated_at).getTime()
-        : now.getTime();
-      tasks.forEach((t) => {
-        const tUp = new Date(t.updated_at).getTime();
-        if (tUp > sEnd) sEnd = tUp;
-      });
-      totalSessionDurationMs = Math.max(0, sEnd - sStart);
-    } else if (tasks.length > 0) {
-      let earliest = now.getTime();
-      let latest = 0;
-      tasks.forEach((t) => {
-        const cTime = new Date(t.created_at).getTime();
-        const uTime = new Date(t.updated_at).getTime();
-        if (cTime < earliest) earliest = cTime;
-        if (uTime > latest) latest = uTime;
-      });
-      totalSessionDurationMs = Math.max(0, latest - earliest);
-    }
-  } else {
-    // All sessions
-    const relevantSessions = timeThreshold > 0
-      ? sessions.filter((s) => new Date(s.created_at).getTime() >= timeThreshold || new Date(s.updated_at).getTime() >= timeThreshold)
-      : sessions;
+  // Total Session Time (minutes) & Derived Session Status/Timing
+  const tasksBySession = new Map<string, Task[]>();
+  tasks.forEach((t) => {
+    const list = tasksBySession.get(t.session_id) || [];
+    list.push(t);
+    tasksBySession.set(t.session_id, list);
+  });
 
-    if (relevantSessions.length > 0) {
-      totalSessionDurationMs = relevantSessions.reduce((acc, s) => {
-        const sStart = new Date(s.created_at).getTime();
-        const sEnd = (s.status === 'completed' || s.status === 'archived') ? new Date(s.updated_at).getTime() : now.getTime();
-        return acc + Math.max(0, sEnd - sStart);
-      }, 0);
-    } else if (tasks.length > 0) {
-      let earliest = now.getTime();
-      let latest = 0;
-      tasks.forEach((t) => {
-        const cTime = new Date(t.created_at).getTime();
-        const uTime = new Date(t.updated_at).getTime();
-        if (cTime < earliest) earliest = cTime;
-        if (uTime > latest) latest = uTime;
+  const nowMs = now.getTime();
+  const scopeTiming = computeSessionTiming(tasks, nowMs);
+  const sessionStatus: SessionStatus = scopeTiming.status;
+  const sessionStartedAt: string | null = scopeTiming.startedAt;
+  const sessionCompletedAt: string | null = scopeTiming.completedAt;
+
+  let totalSessionDurationMs = 0;
+  const sessionSummaries: SessionReportSummary[] = [];
+
+  if (filterSessionId && filterSessionId !== 'all') {
+    totalSessionDurationMs = scopeTiming.durationMs;
+    const singleSession = sessionMap.get(filterSessionId);
+    sessionSummaries.push({
+      sessionId: filterSessionId,
+      name: singleSession?.name || filterSessionId,
+      agentId: singleSession?.agent_id,
+      status: scopeTiming.status,
+      startedAt: scopeTiming.startedAt,
+      completedAt: scopeTiming.completedAt,
+      durationMs: scopeTiming.durationMs,
+      totalTasks: scopeTiming.totalTasks,
+      completedTasks: scopeTiming.completedTasks,
+    });
+  } else {
+    tasksBySession.forEach((groupTasks, sId) => {
+      const timing = computeSessionTiming(groupTasks, nowMs);
+      totalSessionDurationMs += timing.durationMs;
+      const sess = sessionMap.get(sId);
+      sessionSummaries.push({
+        sessionId: sId,
+        name: sess?.name || sId,
+        agentId: sess?.agent_id,
+        status: timing.status,
+        startedAt: timing.startedAt,
+        completedAt: timing.completedAt,
+        durationMs: timing.durationMs,
+        totalTasks: timing.totalTasks,
+        completedTasks: timing.completedTasks,
       });
-      totalSessionDurationMs = Math.max(0, latest - earliest);
-    }
+    });
+
+    sessions.forEach((s) => {
+      if (!tasksBySession.has(s.id)) {
+        const matchesTimeframe =
+          timeThreshold === 0 ||
+          new Date(s.created_at).getTime() >= timeThreshold ||
+          new Date(s.updated_at).getTime() >= timeThreshold;
+        if (matchesTimeframe) {
+          sessionSummaries.push({
+            sessionId: s.id,
+            name: s.name,
+            agentId: s.agent_id,
+            status: 'idle',
+            startedAt: null,
+            completedAt: null,
+            durationMs: 0,
+            totalTasks: 0,
+            completedTasks: 0,
+          });
+        }
+      }
+    });
+
+    sessionSummaries.sort((a, b) => {
+      const aTime = a.startedAt ? new Date(a.startedAt).getTime() : 0;
+      const bTime = b.startedAt ? new Date(b.startedAt).getTime() : 0;
+      return bTime - aTime;
+    });
   }
   const totalSessionTimeMinutes = Number((totalSessionDurationMs / (1000 * 60)).toFixed(1));
 
@@ -657,6 +757,10 @@ export function generateReportsData(
   return {
     timeframe,
     generatedAt: now.toISOString(),
+    sessionStatus,
+    sessionStartedAt,
+    sessionCompletedAt,
+    sessions: sessionSummaries,
     summary: {
       totalTasks,
       completedTasks,

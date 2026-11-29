@@ -68,7 +68,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
         name TEXT NOT NULL,
         description TEXT NOT NULL,
         agent_id TEXT,
-        status TEXT NOT NULL DEFAULT 'active',
         workflow_id TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -169,14 +168,14 @@ export class SqliteAdapter implements IDatabaseAdapter {
     if (sessCount === 0) {
       const now = new Date().toISOString();
       this.db.prepare(`
-        INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run('sess-default', 'Primary Agent Session', 'Default execution session for multi-agent tasks', 'Primary-Agent', 'active', defaultWf.id, now, now);
+        INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run('sess-default', 'Primary Agent Session', 'Default execution session for multi-agent tasks', 'Primary-Agent', defaultWf.id, now, now);
     }
   }
 
   // Session management
-  public async getSessions(status?: string, since?: string | Date | null): Promise<Session[]> {
+  public async getSessions(since?: string | Date | null): Promise<Session[]> {
     let cutoffIso: string | null = null;
     if (since === undefined) {
       const cutoff = parseDisplayPeriod();
@@ -189,11 +188,7 @@ export class SqliteAdapter implements IDatabaseAdapter {
     }
 
     let rows: any[];
-    if (status && cutoffIso) {
-      rows = this.db.prepare(`SELECT * FROM sessions WHERE status = ? AND updated_at >= ? ORDER BY updated_at DESC`).all(status, cutoffIso) as any[];
-    } else if (status) {
-      rows = this.db.prepare(`SELECT * FROM sessions WHERE status = ? ORDER BY updated_at DESC`).all(status) as any[];
-    } else if (cutoffIso) {
+    if (cutoffIso) {
       rows = this.db.prepare(`SELECT * FROM sessions WHERE updated_at >= ? ORDER BY updated_at DESC`).all(cutoffIso) as any[];
     } else {
       rows = this.db.prepare(`SELECT * FROM sessions ORDER BY updated_at DESC`).all() as any[];
@@ -203,7 +198,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -220,7 +214,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -230,10 +223,7 @@ export class SqliteAdapter implements IDatabaseAdapter {
   }
 
   public async getActiveSession(): Promise<Session> {
-    let row = this.db.prepare(`SELECT * FROM sessions WHERE status = 'active' ORDER BY updated_at DESC LIMIT 1`).get() as any;
-    if (!row) {
-      row = this.db.prepare(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`).get() as any;
-    }
+    const row = this.db.prepare(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`).get() as any;
     if (!row) {
       const activeWf = await this.getActiveWorkflow();
       return this.createSession('New Agent Session', 'Autonomous session container', 'Agent-1', activeWf.id);
@@ -243,7 +233,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
       name: row.name,
       description: row.description,
       agent_id: row.agent_id || undefined,
-      status: row.status as Session['status'],
       workflow_id: row.workflow_id,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -259,8 +248,8 @@ export class SqliteAdapter implements IDatabaseAdapter {
     const createdByStr = formatUserId(createdBy);
 
     const stmt = this.db.prepare(`
-      INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at, created_by, last_updated_by)
-      VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+      INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at, created_by, last_updated_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(id, name, description, agentId || null, targetWf, now, now, createdByStr, createdByStr);
 
@@ -269,7 +258,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
       name,
       description,
       agent_id: agentId,
-      status: 'active',
       workflow_id: targetWf,
       created_at: now,
       updated_at: now,
@@ -287,29 +275,6 @@ export class SqliteAdapter implements IDatabaseAdapter {
 
     this.notify('SESSION_CREATED', session);
     return session;
-  }
-
-  public async updateSessionStatus(sessionId: string, status: Session['status'], agentId?: string, lastUpdatedBy?: UserId): Promise<Session> {
-    const session = await this.getSessionById(sessionId);
-    if (!session) {
-      throw new Error(`Session with ID ${sessionId} not found`);
-    }
-
-    const now = new Date().toISOString();
-    const lastUpdatedByStr = formatUserId(lastUpdatedBy ?? session.created_by);
-    this.db.prepare(`UPDATE sessions SET status = ?, updated_at = ?, last_updated_by = ? WHERE id = ?`).run(status, now, lastUpdatedByStr, sessionId);
-
-    const updatedSession: Session = { ...session, status, updated_at: now, last_updated_by: lastUpdatedBy ?? session.created_by };
-    await this.logActivity({
-      session_id: sessionId,
-      agent_id: agentId,
-      created_by: lastUpdatedBy,
-      action_type: 'SESSION_UPDATED',
-      details: `Updated session "${session.name}" status to [${status}]`,
-    });
-
-    this.notify('SESSION_UPDATED', updatedSession);
-    return updatedSession;
   }
 
   // Workflows

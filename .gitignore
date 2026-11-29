@@ -59,3 +59,5 @@ Thumbs.db
 
 test-results/
 **/demo_video
+
+.playwright-mcp/

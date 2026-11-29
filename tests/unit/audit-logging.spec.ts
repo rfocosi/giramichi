@@ -20,11 +20,6 @@ test.describe('Audit User Actions Verification Suite', () => {
     expect(session.created_by).toBe(guidUser);
     expect(session.last_updated_by).toBe(guidUser);
 
-    // Update session status with numeric user
-    const updatedSession = await adapter.updateSessionStatus(session.id, 'completed', 'Agent-Audit', numericUser);
-    expect(updatedSession.created_by).toBe(guidUser);
-    expect(updatedSession.last_updated_by).toBe(numericUser);
-
     // Create task with GUID user
     const task = await adapter.createTask(
       'Audit Task',

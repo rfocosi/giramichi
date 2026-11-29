@@ -21,11 +21,22 @@ export const SprintRetroModal: React.FC<SprintRetroModalProps> = ({
   if (!isOpen) return null;
 
   const sessionTitle = session?.name || 'All Active Agent Sessions';
+  const sessionStatusLabel =
+    reports.sessionStatus === 'active' ? 'Active' : reports.sessionStatus === 'completed' ? 'Completed' : 'Idle';
+  const sessionStartedLabel = reports.sessionStartedAt ? new Date(reports.sessionStartedAt).toLocaleString() : 'N/A';
+  const sessionCompletedLabel = reports.sessionCompletedAt
+    ? new Date(reports.sessionCompletedAt).toLocaleString()
+    : reports.sessionStatus === 'active'
+      ? 'In Progress'
+      : 'N/A';
   const completedTasks = reports.tasks.filter((t) => t.statusId === 'done' || t.statusId === 'completed');
 
   const markdownContent = `# 🚀 Giramichi AI Execution & Sprint Retrospective Report
 **Generated:** ${new Date(reports.generatedAt).toLocaleString()}  
 **Scope:** ${sessionTitle} (${reports.timeframe.toUpperCase()})  
+**Session Status:** ${sessionStatusLabel}  
+**Started:** ${sessionStartedLabel}  
+**Completed:** ${sessionCompletedLabel}  
 **Workflow Engine:** Multi-Agent Autonomous Pipeline  
 
 ---

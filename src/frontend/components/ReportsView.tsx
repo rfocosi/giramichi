@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, FileText, Download, Calendar, Sparkles } from 'lucide-react';
+import { RefreshCw, FileText, Download, Calendar, Sparkles, CheckCircle2, Clock } from 'lucide-react';
 import { ReportsData } from '../../server/reportsEngine.js';
 import { Session, Task } from '../../db/db.js';
 import { buildApiUrl } from '../config.js';
@@ -153,6 +153,100 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       ) : reports ? (
         <>
+          {/* Derived Session Status & Timeline Bar */}
+          <div
+            className="glass-panel"
+            style={{
+              padding: '12px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Session Status:
+              </span>
+              {reports.sessionStatus === 'active' ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    background: 'rgba(16, 185, 129, 0.15)',
+                    color: 'var(--accent-emerald)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                  }}
+                >
+                  <span className="pulse-dot" style={{ width: '7px', height: '7px' }} />
+                  Active
+                </span>
+              ) : reports.sessionStatus === 'completed' ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    background: 'rgba(6, 182, 212, 0.15)',
+                    color: 'var(--accent-cyan)',
+                    border: '1px solid rgba(6, 182, 212, 0.35)',
+                  }}
+                >
+                  <CheckCircle2 size={13} />
+                  Completed
+                </span>
+              ) : (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    background: 'rgba(148, 163, 184, 0.12)',
+                    color: 'var(--text-muted)',
+                    border: '1px solid var(--border-glass)',
+                  }}
+                >
+                  No Tasks
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Clock size={14} color="var(--accent-indigo)" />
+                <span>Started:</span>
+                <strong style={{ color: '#ffffff' }}>
+                  {reports.sessionStartedAt ? new Date(reports.sessionStartedAt).toLocaleString() : '—'}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CheckCircle2 size={14} color="var(--accent-emerald)" />
+                <span>Completed:</span>
+                <strong style={{ color: '#ffffff' }}>
+                  {reports.sessionCompletedAt
+                    ? new Date(reports.sessionCompletedAt).toLocaleString()
+                    : reports.sessionStatus === 'active'
+                      ? 'In Progress'
+                      : '—'}
+                </strong>
+              </div>
+            </div>
+          </div>
+
           {/* Executive KPI Stat Cards */}
           <ExecutiveKPIRibbon summary={reports.summary} />
 

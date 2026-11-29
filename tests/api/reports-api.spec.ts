@@ -12,6 +12,11 @@ test.describe('Reports & Analytics API Endpoint Suite', () => {
     expect(body.reports).toBeDefined();
 
     const reports = body.reports;
+    expect(['active', 'completed', 'idle']).toContain(reports.sessionStatus);
+    expect(reports.sessionStartedAt === null || typeof reports.sessionStartedAt === 'string').toBe(true);
+    expect(reports.sessionCompletedAt === null || typeof reports.sessionCompletedAt === 'string').toBe(true);
+    expect(Array.isArray(reports.sessions)).toBe(true);
+
     // Check summary metrics structure
     expect(reports.summary).toBeDefined();
     expect(typeof reports.summary.totalTasks).toBe('number');
