@@ -82,8 +82,7 @@ app.get('/api/events', (req: Request, res: Response) => {
 // Sessions API
 app.get('/api/sessions', async (req: Request, res: Response) => {
   try {
-    const status = req.query.status ? (req.query.status as string) : undefined;
-    const sessions = await db.getSessions(status);
+    const sessions = await db.getSessions();
     const activeSession = await db.getActiveSession();
     res.json({ success: true, sessions, activeSessionId: activeSession.id });
   } catch (err: any) {

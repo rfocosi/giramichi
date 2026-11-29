@@ -225,14 +225,13 @@ Add Giramichi to your `claude_desktop_config.json`:
 
 ## 🧰 MCP Tool Reference
 
-Giramichi exposes 12 native Model Context Protocol (MCP) tools:
+Giramichi exposes 11 native Model Context Protocol (MCP) tools:
 
 | Tool Name | Description | Key Arguments |
 | :--- | :--- | :--- |
 | `giramichi_create_session` | Creates a new agent execution session for organizing tasks and metrics. | `name`, `description`, `agent_id`, `workflow_id` |
-| `giramichi_list_sessions` | Lists active, completed, or archived agent sessions. | `status` (`active`, `completed`, `archived`) |
+| `giramichi_list_sessions` | Lists agent sessions. | *(none)* |
 | `giramichi_get_session` | Retrieves details, task breakdown, next task to implement, and logs for a session. | `session_id` |
-| `giramichi_close_session` | Closes or archives an execution session. | `session_id`, `status` (`completed`, `archived`) |
 | `giramichi_create_workflow` | Generates a new workflow lifecycle with custom status columns and activates it. | `name`, `description`, `statuses` (array of `{ id, name, color, order, description }`) |
 | `giramichi_set_active_workflow` | Switches the active workflow for the board. | `workflow_id` |
 | `giramichi_create_task` | Creates a new task card on the board with decimal ordering and session grouping. | `title`, `description`, `status_id`, `priority`, `order`, `tags`, `session_id`, `metrics` |

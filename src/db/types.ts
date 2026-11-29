@@ -24,7 +24,6 @@ export interface Session {
   name: string;
   description: string;
   agent_id?: string; // e.g. "Claude-3.5-Sonnet", "Antigravity-Agent-1"
-  status: 'active' | 'completed' | 'archived';
   workflow_id: string;
   created_at: string;
   updated_at: string;
@@ -69,11 +68,10 @@ export interface IDatabaseAdapter {
   init(): Promise<void>;
   
   // Sessions
-  getSessions(status?: string, since?: string | Date | null): Promise<Session[]>;
+  getSessions(since?: string | Date | null): Promise<Session[]>;
   getSessionById(sessionId: string): Promise<Session | null>;
   getActiveSession(): Promise<Session>;
   createSession(name: string, description: string, agentId?: string, workflowId?: string, createdBy?: UserId): Promise<Session>;
-  updateSessionStatus(sessionId: string, status: Session['status'], agentId?: string, lastUpdatedBy?: UserId): Promise<Session>;
   
   // Workflows
   getWorkflows(): Promise<Workflow[]>;

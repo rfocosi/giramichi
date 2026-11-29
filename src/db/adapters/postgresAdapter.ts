@@ -73,7 +73,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
         name VARCHAR(255) NOT NULL,
         description TEXT NOT NULL,
         agent_id VARCHAR(128),
-        status VARCHAR(32) NOT NULL DEFAULT 'active',
         workflow_id VARCHAR(64) NOT NULL,
         created_at VARCHAR(64) NOT NULL,
         updated_at VARCHAR(64) NOT NULL,
@@ -156,14 +155,14 @@ export class PostgresAdapter implements IDatabaseAdapter {
     if (parseInt(resSess.rows[0].cnt) === 0) {
       const now = new Date().toISOString();
       await this.pool.query(
-        `INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        ['sess-default', 'Primary Agent Session', 'Default execution session', 'Primary-Agent', 'active', defaultWfId, now, now]
+        `INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        ['sess-default', 'Primary Agent Session', 'Default execution session', 'Primary-Agent', defaultWfId, now, now]
       );
     }
   }
 
   // Session management
-  public async getSessions(status?: string, since?: string | Date | null): Promise<Session[]> {
+  public async getSessions(since?: string | Date | null): Promise<Session[]> {
     let cutoffIso: string | null = null;
     if (since === undefined) {
       const cutoff = parseDisplayPeriod();
@@ -176,11 +175,7 @@ export class PostgresAdapter implements IDatabaseAdapter {
     }
 
     let res: pg.QueryResult;
-    if (status && cutoffIso) {
-      res = await this.pool.query(`SELECT * FROM sessions WHERE status = $1 AND updated_at >= $2 ORDER BY updated_at DESC`, [status, cutoffIso]);
-    } else if (status) {
-      res = await this.pool.query(`SELECT * FROM sessions WHERE status = $1 ORDER BY updated_at DESC`, [status]);
-    } else if (cutoffIso) {
+    if (cutoffIso) {
       res = await this.pool.query(`SELECT * FROM sessions WHERE updated_at >= $1 ORDER BY updated_at DESC`, [cutoffIso]);
     } else {
       res = await this.pool.query(`SELECT * FROM sessions ORDER BY updated_at DESC`);
@@ -190,7 +185,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -208,7 +202,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -218,10 +211,7 @@ export class PostgresAdapter implements IDatabaseAdapter {
   }
 
   public async getActiveSession(): Promise<Session> {
-    let res = await this.pool.query(`SELECT * FROM sessions WHERE status = 'active' ORDER BY updated_at DESC LIMIT 1`);
-    if (res.rows.length === 0) {
-      res = await this.pool.query(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`);
-    }
+    const res = await this.pool.query(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`);
     if (res.rows.length === 0) {
       const activeWf = await this.getActiveWorkflow();
       return this.createSession('New Agent Session', 'Autonomous session container', 'Agent-1', activeWf.id);
@@ -232,7 +222,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -248,8 +237,8 @@ export class PostgresAdapter implements IDatabaseAdapter {
     const createdByStr = formatUserId(createdBy);
 
     await this.pool.query(
-      `INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [id, name, description, agentId || null, 'active', targetWf, now, now, createdByStr, createdByStr]
+      `INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, name, description, agentId || null, targetWf, now, now, createdByStr, createdByStr]
     );
 
     const session: Session = {
@@ -257,7 +246,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
       name,
       description,
       agent_id: agentId,
-      status: 'active',
       workflow_id: targetWf,
       created_at: now,
       updated_at: now,
@@ -275,27 +263,6 @@ export class PostgresAdapter implements IDatabaseAdapter {
 
     this.notify('SESSION_CREATED', session);
     return session;
-  }
-
-  public async updateSessionStatus(sessionId: string, status: Session['status'], agentId?: string, lastUpdatedBy?: UserId): Promise<Session> {
-    const session = await this.getSessionById(sessionId);
-    if (!session) throw new Error(`Session with ID ${sessionId} not found`);
-
-    const now = new Date().toISOString();
-    const lastUpdatedByStr = formatUserId(lastUpdatedBy ?? session.created_by);
-    await this.pool.query(`UPDATE sessions SET status = $1, updated_at = $2, last_updated_by = $3 WHERE id = $4`, [status, now, lastUpdatedByStr, sessionId]);
-
-    const updatedSession: Session = { ...session, status, updated_at: now, last_updated_by: lastUpdatedBy ?? session.created_by };
-    await this.logActivity({
-      session_id: sessionId,
-      agent_id: agentId,
-      created_by: lastUpdatedBy,
-      action_type: 'SESSION_UPDATED',
-      details: `Updated session "${session.name}" status to [${status}]`,
-    });
-
-    this.notify('SESSION_UPDATED', updatedSession);
-    return updatedSession;
   }
 
   // Workflows

@@ -18,7 +18,7 @@ test.describe('SQLite Database Adapter Unit Tests', () => {
 
     const activeSession = await adapter.getActiveSession();
     expect(activeSession).toBeDefined();
-    expect(activeSession.status).toBe('active');
+    expect(activeSession.id).toBeDefined();
   });
 
   test('should create a new session and retrieve it by ID', async () => {
@@ -30,12 +30,6 @@ test.describe('SQLite Database Adapter Unit Tests', () => {
     const fetchedSession = await adapter.getSessionById(newSession.id);
     expect(fetchedSession).not.toBeNull();
     expect(fetchedSession?.id).toBe(newSession.id);
-  });
-
-  test('should update session status', async () => {
-    const session = await adapter.createSession('Session to Complete', 'Desc');
-    const updated = await adapter.updateSessionStatus(session.id, 'completed', 'Tester-Agent');
-    expect(updated.status).toBe('completed');
   });
 
   test('should create task and move task across workflow statuses', async () => {
@@ -111,20 +105,20 @@ test.describe('SQLite Database Adapter Unit Tests', () => {
     expect(defaultSessionIds).not.toContain(oldSession.id);
 
     // 4. getSessions with 'all' should return both sessions
-    const allSessions = await adapter.getSessions(undefined, 'all');
+    const allSessions = await adapter.getSessions('all');
     const allSessionIds = allSessions.map((s) => s.id);
     expect(allSessionIds).toContain(recentSession.id);
     expect(allSessionIds).toContain(oldSession.id);
 
     // 5. getSessions with explicit since Date
     const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
-    const filteredByDate = await adapter.getSessions(undefined, fiveDaysAgo);
+    const filteredByDate = await adapter.getSessions(fiveDaysAgo);
     const filteredIds = filteredByDate.map((s) => s.id);
     expect(filteredIds).toContain(recentSession.id);
     expect(filteredIds).not.toContain(oldSession.id);
 
-    // 6. getSessions with status and period
-    const activeSessionsFiltered = await adapter.getSessions('active', '7D');
+    // 6. getSessions with period string
+    const activeSessionsFiltered = await adapter.getSessions('7D');
     expect(activeSessionsFiltered.map((s) => s.id)).toContain(recentSession.id);
     expect(activeSessionsFiltered.map((s) => s.id)).not.toContain(oldSession.id);
   });

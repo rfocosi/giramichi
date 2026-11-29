@@ -288,14 +288,13 @@ Edit `~/.config/zed/settings.json` or `.zed/settings.json`:
 
 ## 🧰 Available MCP Tools
 
-Once connected, your AI assistant will have access to 12 native Giramichi MCP tools:
+Once connected, your AI assistant will have access to 11 native Giramichi MCP tools:
 
 | Tool | Description | Key Arguments |
 | :--- | :--- | :--- |
 | `giramichi_create_session` | Create a new agent execution session for organizing tasks and metrics. | `name`, `description`, `agent_id`, `workflow_id` |
-| `giramichi_list_sessions` | List active, completed, or archived sessions. | `status` (`active`, `completed`, `archived`) |
+| `giramichi_list_sessions` | List agent sessions. | *(none)* |
 | `giramichi_get_session` | Get details, task execution breakdown, next task to implement, and logs for a session. | `session_id` |
-| `giramichi_close_session` | Close or archive an active session. | `session_id`, `status` (`completed`, `archived`) |
 | `giramichi_create_workflow` | Create a custom workflow lifecycle with status columns and set it active. | `name`, `description`, `statuses` (array of `{ id, name, color, order, description }`) |
 | `giramichi_set_active_workflow` | Switch active workflow by ID. | `workflow_id` |
 | `giramichi_create_task` | Create a task card on the Kanban board with decimal ordering and session grouping. | `title`, `description`, `status_id`, `priority` (`low`/`medium`/`high`/`urgent`), `order`, `tags`, `session_id`, `metrics` |

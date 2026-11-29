@@ -77,7 +77,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
         name VARCHAR(255) NOT NULL,
         description TEXT NOT NULL,
         agent_id VARCHAR(128),
-        status VARCHAR(32) NOT NULL DEFAULT 'active',
         workflow_id VARCHAR(64) NOT NULL,
         created_at VARCHAR(64) NOT NULL,
         updated_at VARCHAR(64) NOT NULL,
@@ -161,14 +160,14 @@ export class MysqlAdapter implements IDatabaseAdapter {
     if (parseInt(rowsSess[0].cnt) === 0) {
       const now = new Date().toISOString();
       await this.pool.query(
-        `INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ['sess-default', 'Primary Agent Session', 'Default execution session', 'Primary-Agent', 'active', defaultWfId, now, now]
+        `INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ['sess-default', 'Primary Agent Session', 'Default execution session', 'Primary-Agent', defaultWfId, now, now]
       );
     }
   }
 
   // Session management
-  public async getSessions(status?: string, since?: string | Date | null): Promise<Session[]> {
+  public async getSessions(since?: string | Date | null): Promise<Session[]> {
     let cutoffIso: string | null = null;
     if (since === undefined) {
       const cutoff = parseDisplayPeriod();
@@ -181,13 +180,7 @@ export class MysqlAdapter implements IDatabaseAdapter {
     }
 
     let rows: any[];
-    if (status && cutoffIso) {
-      const [res]: any = await this.pool.query(`SELECT * FROM sessions WHERE status = ? AND updated_at >= ? ORDER BY updated_at DESC`, [status, cutoffIso]);
-      rows = res;
-    } else if (status) {
-      const [res]: any = await this.pool.query(`SELECT * FROM sessions WHERE status = ? ORDER BY updated_at DESC`, [status]);
-      rows = res;
-    } else if (cutoffIso) {
+    if (cutoffIso) {
       const [res]: any = await this.pool.query(`SELECT * FROM sessions WHERE updated_at >= ? ORDER BY updated_at DESC`, [cutoffIso]);
       rows = res;
     } else {
@@ -199,7 +192,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -217,7 +209,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -227,10 +218,7 @@ export class MysqlAdapter implements IDatabaseAdapter {
   }
 
   public async getActiveSession(): Promise<Session> {
-    let [rows]: any = await this.pool.query(`SELECT * FROM sessions WHERE status = 'active' ORDER BY updated_at DESC LIMIT 1`);
-    if (rows.length === 0) {
-      [rows] = await this.pool.query(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`);
-    }
+    const [rows]: any = await this.pool.query(`SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1`);
     if (rows.length === 0) {
       const activeWf = await this.getActiveWorkflow();
       return this.createSession('New Agent Session', 'Autonomous session container', 'Agent-1', activeWf.id);
@@ -241,7 +229,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -257,8 +244,8 @@ export class MysqlAdapter implements IDatabaseAdapter {
     const createdByStr = formatUserId(createdBy);
 
     await this.pool.query(
-      `INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, name, description, agentId || null, 'active', targetWf, now, now, createdByStr, createdByStr]
+      `INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name, description, agentId || null, targetWf, now, now, createdByStr, createdByStr]
     );
 
     const session: Session = {
@@ -266,7 +253,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
       name,
       description,
       agent_id: agentId,
-      status: 'active',
       workflow_id: targetWf,
       created_at: now,
       updated_at: now,
@@ -284,27 +270,6 @@ export class MysqlAdapter implements IDatabaseAdapter {
 
     this.notify('SESSION_CREATED', session);
     return session;
-  }
-
-  public async updateSessionStatus(sessionId: string, status: Session['status'], agentId?: string, lastUpdatedBy?: UserId): Promise<Session> {
-    const session = await this.getSessionById(sessionId);
-    if (!session) throw new Error(`Session with ID ${sessionId} not found`);
-
-    const now = new Date().toISOString();
-    const lastUpdatedByStr = formatUserId(lastUpdatedBy ?? session.created_by);
-    await this.pool.query(`UPDATE sessions SET status = ?, updated_at = ?, last_updated_by = ? WHERE id = ?`, [status, now, lastUpdatedByStr, sessionId]);
-
-    const updatedSession: Session = { ...session, status, updated_at: now, last_updated_by: lastUpdatedBy ?? session.created_by };
-    await this.logActivity({
-      session_id: sessionId,
-      agent_id: agentId,
-      created_by: lastUpdatedBy,
-      action_type: 'SESSION_UPDATED',
-      details: `Updated session "${session.name}" status to [${status}]`,
-    });
-
-    this.notify('SESSION_UPDATED', updatedSession);
-    return updatedSession;
   }
 
   // Workflows

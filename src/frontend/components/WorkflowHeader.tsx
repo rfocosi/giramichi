@@ -227,7 +227,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               </option>
               {sessionsList.map((s) => (
                 <option key={s.id} value={s.id} style={{ background: '#1e293b', color: '#fff' }}>
-                  {s.status === 'active' ? '🟢' : '⚪'} {s.name} {s.agent_id ? `(${s.agent_id})` : ''}
+                  {s.name} {s.agent_id ? `(${s.agent_id})` : ''}
                 </option>
               ))}
             </select>

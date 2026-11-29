@@ -79,7 +79,6 @@ export class MssqlAdapter implements IDatabaseAdapter {
         name NVARCHAR(255) NOT NULL,
         description NVARCHAR(MAX) NOT NULL,
         agent_id NVARCHAR(128),
-        status NVARCHAR(32) NOT NULL DEFAULT 'active',
         workflow_id NVARCHAR(64) NOT NULL,
         created_at NVARCHAR(64) NOT NULL,
         updated_at NVARCHAR(64) NOT NULL,
@@ -169,16 +168,15 @@ export class MssqlAdapter implements IDatabaseAdapter {
         .input('name', sql.NVarChar, 'Primary Agent Session')
         .input('desc', sql.NVarChar, 'Default execution session')
         .input('agent', sql.NVarChar, 'Primary-Agent')
-        .input('status', sql.NVarChar, 'active')
         .input('wf_id', sql.NVarChar, defaultWfId)
         .input('created_at', sql.NVarChar, now)
         .input('updated_at', sql.NVarChar, now)
-        .query(`INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at) VALUES (@id, @name, @desc, @agent, @status, @wf_id, @created_at, @updated_at)`);
+        .query(`INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at) VALUES (@id, @name, @desc, @agent, @wf_id, @created_at, @updated_at)`);
     }
   }
 
   // Sessions
-  public async getSessions(status?: string, since?: string | Date | null): Promise<Session[]> {
+  public async getSessions(since?: string | Date | null): Promise<Session[]> {
     let cutoffIso: string | null = null;
     if (since === undefined) {
       const cutoff = parseDisplayPeriod();
@@ -192,17 +190,9 @@ export class MssqlAdapter implements IDatabaseAdapter {
 
     let req = this.pool.request();
     let query = `SELECT * FROM sessions`;
-    const conditions: string[] = [];
-    if (status) {
-      req = req.input('status', sql.NVarChar, status);
-      conditions.push(`status = @status`);
-    }
     if (cutoffIso) {
       req = req.input('since', sql.NVarChar, cutoffIso);
-      conditions.push(`updated_at >= @since`);
-    }
-    if (conditions.length > 0) {
-      query += ` WHERE ` + conditions.join(' AND ');
+      query += ` WHERE updated_at >= @since`;
     }
     query += ` ORDER BY updated_at DESC`;
     const res = await req.query(query);
@@ -212,7 +202,6 @@ export class MssqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -230,7 +219,6 @@ export class MssqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -240,10 +228,7 @@ export class MssqlAdapter implements IDatabaseAdapter {
   }
 
   public async getActiveSession(): Promise<Session> {
-    let res = await this.pool.request().query(`SELECT TOP 1 * FROM sessions WHERE status = 'active' ORDER BY updated_at DESC`);
-    if (res.recordset.length === 0) {
-      res = await this.pool.request().query(`SELECT TOP 1 * FROM sessions ORDER BY updated_at DESC`);
-    }
+    const res = await this.pool.request().query(`SELECT TOP 1 * FROM sessions ORDER BY updated_at DESC`);
     if (res.recordset.length === 0) {
       const activeWf = await this.getActiveWorkflow();
       return this.createSession('New Agent Session', 'Autonomous session container', 'Agent-1', activeWf.id);
@@ -254,7 +239,6 @@ export class MssqlAdapter implements IDatabaseAdapter {
       name: r.name,
       description: r.description,
       agent_id: r.agent_id || undefined,
-      status: r.status as Session['status'],
       workflow_id: r.workflow_id,
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -274,20 +258,18 @@ export class MssqlAdapter implements IDatabaseAdapter {
       .input('name', sql.NVarChar, name)
       .input('desc', sql.NVarChar, description)
       .input('agent', sql.NVarChar, agentId || null)
-      .input('status', sql.NVarChar, 'active')
       .input('wf_id', sql.NVarChar, targetWf)
       .input('created_at', sql.NVarChar, now)
       .input('updated_at', sql.NVarChar, now)
       .input('created_by', sql.NVarChar, createdByStr)
       .input('last_updated_by', sql.NVarChar, createdByStr)
-      .query(`INSERT INTO sessions (id, name, description, agent_id, status, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES (@id, @name, @desc, @agent, @status, @wf_id, @created_at, @updated_at, @created_by, @last_updated_by)`);
+      .query(`INSERT INTO sessions (id, name, description, agent_id, workflow_id, created_at, updated_at, created_by, last_updated_by) VALUES (@id, @name, @desc, @agent, @wf_id, @created_at, @updated_at, @created_by, @last_updated_by)`);
 
     const session: Session = {
       id,
       name,
       description,
       agent_id: agentId,
-      status: 'active',
       workflow_id: targetWf,
       created_at: now,
       updated_at: now,
@@ -305,32 +287,6 @@ export class MssqlAdapter implements IDatabaseAdapter {
 
     this.notify('SESSION_CREATED', session);
     return session;
-  }
-
-  public async updateSessionStatus(sessionId: string, status: Session['status'], agentId?: string, lastUpdatedBy?: UserId): Promise<Session> {
-    const session = await this.getSessionById(sessionId);
-    if (!session) throw new Error(`Session with ID ${sessionId} not found`);
-
-    const now = new Date().toISOString();
-    const lastUpdatedByStr = formatUserId(lastUpdatedBy ?? session.created_by);
-    await this.pool.request()
-      .input('status', sql.NVarChar, status)
-      .input('updated_at', sql.NVarChar, now)
-      .input('last_updated_by', sql.NVarChar, lastUpdatedByStr)
-      .input('id', sql.NVarChar, sessionId)
-      .query(`UPDATE sessions SET status = @status, updated_at = @updated_at, last_updated_by = @last_updated_by WHERE id = @id`);
-
-    const updatedSession: Session = { ...session, status, updated_at: now, last_updated_by: lastUpdatedBy ?? session.created_by };
-    await this.logActivity({
-      session_id: sessionId,
-      agent_id: agentId,
-      created_by: lastUpdatedBy,
-      action_type: 'SESSION_UPDATED',
-      details: `Updated session "${session.name}" status to [${status}]`,
-    });
-
-    this.notify('SESSION_UPDATED', updatedSession);
-    return updatedSession;
   }
 
   // Workflows

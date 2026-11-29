@@ -39,7 +39,6 @@ test.describe('Reports Engine Unit Tests', () => {
         name: 'Sprint Session 1',
         description: 'First test sprint',
         agent_id: 'Claude-3.5-Sonnet',
-        status: 'active',
         workflow_id: 'wf-test',
         created_at: new Date(Date.now() - 7200000).toISOString(),
         updated_at: new Date().toISOString(),
@@ -154,6 +153,11 @@ test.describe('Reports Engine Unit Tests', () => {
     expect(report.agentBreakdown.length).toBeGreaterThan(0);
     expect(report.modelBreakdown.length).toBeGreaterThan(0);
     expect(report.tasks.length).toBe(2);
+
+    // Derived session status & timing (has in_progress task -> active)
+    expect(report.sessionStatus).toBe('active');
+    expect(report.sessionStartedAt).toBe(mockTasks[0].created_at);
+    expect(report.sessionCompletedAt).toBeNull();
   });
 
   test('3. generateReportsData handles empty dataset gracefully without NaN or errors', () => {
@@ -168,9 +172,69 @@ test.describe('Reports Engine Unit Tests', () => {
     expect(report.summary.totalTokens).toBe(0);
     expect(report.summary.totalCostUsd).toBe(0);
     expect(report.summary.roiMultiplier).toBe(0);
+    expect(report.sessionStatus).toBe('idle');
+    expect(report.sessionStartedAt).toBeNull();
+    expect(report.sessionCompletedAt).toBeNull();
     expect(Array.isArray(report.dwellTimes)).toBe(true);
     expect(Array.isArray(report.agentBreakdown)).toBe(true);
     expect(Array.isArray(report.tasks)).toBe(true);
+  });
+
+  test('5. completed session derives status completed, start from first task, and end from last updated task', () => {
+    const firstCreated = '2026-01-01T10:00:00.000Z';
+    const secondCreated = '2026-01-01T10:15:00.000Z';
+    const firstUpdated = '2026-01-01T10:30:00.000Z';
+    const lastUpdated = '2026-01-01T11:00:00.000Z';
+
+    const sessions: Session[] = [
+      {
+        id: 'sess-done',
+        name: 'Completed Session',
+        description: 'All tasks done',
+        workflow_id: 'wf-default',
+        created_at: '2026-01-01T09:00:00.000Z',
+        updated_at: '2026-01-01T09:00:00.000Z',
+      },
+    ];
+
+    const tasks: Task[] = [
+      {
+        id: 'GIRA-10',
+        session_id: 'sess-done',
+        workflow_id: 'wf-default',
+        title: 'Task 1',
+        description: 'First',
+        status_id: 'done',
+        priority: 'medium',
+        order: 1.0,
+        tags: [],
+        created_at: firstCreated,
+        updated_at: firstUpdated,
+      },
+      {
+        id: 'GIRA-11',
+        session_id: 'sess-done',
+        workflow_id: 'wf-default',
+        title: 'Task 2',
+        description: 'Second',
+        status_id: 'completed',
+        priority: 'medium',
+        order: 2.0,
+        tags: [],
+        created_at: secondCreated,
+        updated_at: lastUpdated,
+      },
+    ];
+
+    const report = generateReportsData(tasks, [], null, sessions, 'sess-done', 'all');
+    expect(report.sessionStatus).toBe('completed');
+    expect(report.sessionStartedAt).toBe(firstCreated);
+    expect(report.sessionCompletedAt).toBe(lastUpdated);
+    expect(report.summary.totalSessionTimeMinutes).toBe(60);
+    expect(report.sessions).toHaveLength(1);
+    expect(report.sessions[0].status).toBe('completed');
+    expect(report.sessions[0].startedAt).toBe(firstCreated);
+    expect(report.sessions[0].completedAt).toBe(lastUpdated);
   });
 
   test('4. legacy tasks without telemetry show 0 tokens and $0.00 cost', () => {

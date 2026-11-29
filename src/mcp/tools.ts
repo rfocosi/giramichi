@@ -18,12 +18,10 @@ export const toolDefinitions = [
   },
   {
     name: 'giramichi_list_sessions',
-    description: 'Lists active, completed, or archived agent sessions. INSTRUCTION FOR AI AGENT: Do not automatically list all sessions. Instead, ask the user if they want to create a new session or input an existing session ID.',
+    description: 'Lists agent sessions. INSTRUCTION FOR AI AGENT: Do not automatically list all sessions. Instead, ask the user if they want to create a new session or input an existing session ID.',
     inputSchema: {
       type: 'object',
-      properties: {
-        status: { type: 'string', enum: ['active', 'completed', 'archived'], description: 'Filter sessions by status' },
-      },
+      properties: {},
     },
   },
   {
@@ -35,18 +33,6 @@ export const toolDefinitions = [
         session_id: { type: 'string', description: 'Session ID (e.g. "sess-1722110000000-a1b2c")' },
       },
       required: ['session_id'],
-    },
-  },
-  {
-    name: 'giramichi_close_session',
-    description: 'Updates session status to "completed" or "archived".',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        session_id: { type: 'string', description: 'Session ID' },
-        status: { type: 'string', enum: ['completed', 'archived'], description: 'New status for the session' },
-      },
-      required: ['session_id', 'status'],
     },
   },
   {
@@ -264,7 +250,7 @@ export async function resolveOrCreateSession(sessionId?: string, agentId?: strin
   // 3. If a session was already created or set during this active MCP execution session, reuse it
   if (activeMcpSessionId) {
     const session = await db.getSessionById(activeMcpSessionId);
-    if (session && session.status === 'active') {
+    if (session) {
       return { id: session.id, autoCreated: false };
     }
   }
@@ -304,7 +290,7 @@ export async function handleToolCall(name: string, args: any, agentId?: string, 
       }
 
       case 'giramichi_list_sessions': {
-        const sessions = await db.getSessions(args.status);
+        const sessions = await db.getSessions();
         return {
           content: [
             {
@@ -335,24 +321,6 @@ export async function handleToolCall(name: string, args: any, agentId?: string, 
                 next_task_to_implement: nextTask,
                 tasks,
                 recent_logs: logs,
-              }, null, 2),
-            },
-          ],
-        };
-      }
-
-      case 'giramichi_close_session': {
-        const targetStatus = args.status || 'completed';
-        const session = await db.updateSessionStatus(args.session_id, targetStatus, agentId, createdBy);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({
-                success: true,
-                message: `Session [${session.id}] status updated to ${targetStatus}.`,
-                instruction: MCP_INSTRUCTION_HINT,
-                session,
               }, null, 2),
             },
           ],

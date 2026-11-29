@@ -48,15 +48,15 @@ test.describe('Giramichi API Endpoints Tests', () => {
       expect(Array.isArray(body.logs)).toBe(true);
     });
 
-    test('GET /api/sessions?status=active - should return only active sessions', async ({ request }) => {
-      const response = await request.get(`${API_BASE_URL}/api/sessions?status=active`);
+    test('GET /api/sessions - should return sessions without persisted status field', async ({ request }) => {
+      const response = await request.get(`${API_BASE_URL}/api/sessions`);
       expect(response.status()).toBe(200);
 
       const body = await response.json();
       expect(body.success).toBe(true);
       expect(Array.isArray(body.sessions)).toBe(true);
       for (const session of body.sessions) {
-        expect(session.status).toBe('active');
+        expect(session.status).toBeUndefined();
       }
     });
 
